@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Leitor TTS — App</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0e0f13">
+  <link rel="icon" href="icon-192.svg" type="image/svg+xml">
+  <style>
+    :root{
+      --bg:#0e0f13; --panel:#151822; --muted:#8a91a7; --fg:#e8ecf7;
+      --primary:#5b8cff; --danger:#ff5b7a; --radius:14px;
+      --rv-bg:#0f121b; --rv-fg:#e8ecf7; --rv-muted:#9aa2ba;
+      --active-fg:#fff; --active-bg:#000;
+      --reader-font: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial;
+      --reader-size: 18px;
+    }
+    html,body{height:100%; margin:0; padding:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial; -webkit-tap-highlight-color:transparent; overscroll-behavior:contain}
+    .wrap{max-width:100%; margin:0 auto; padding:8px}
+    .card{background:var(--panel); border-radius:var(--radius); padding:14px; box-shadow:0 10px 40px rgba(0,0,0,.35); margin-bottom:14px}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    .pill{display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:4px 8px; border-radius:999px; background:#0f121b; border:1px solid #2a3146}
+    .hr{height:1px; background:#22283b; margin:8px 0}
+    select,input[type="text"],input[type="number"],input[type="range"]{background:#0f121b; color:var(--fg); border:1px solid #2a3146; border-radius:10px; padding:10px 12px; width:100%; box-sizing:border-box; font-size:16px;}
+    input[type="range"]{accent-color:var(--primary)}
+    button{background:#121728; color:var(--fg); border:1px solid #2a3146; border-radius:10px; padding:14px; cursor:pointer; width:100%; margin:4px 0; font-size:16px; display:flex; align-items:center; justify-content:center;}
+    button:active{transform:scale(0.98); transition:transform 0.1s}
+    button.primary{background:var(--primary); border-color:var(--primary); color:#fff}
+    button.danger{background:#ff5b7a; border-color:#ff5b7a}
+    textarea{width:100%; min-height:160px; background:#0f121b; color:#e8ecf7; border:1px solid #2a3146; border-radius:12px; padding:12px 14px; box-sizing:border-box; font-size:16px;}
+    .status{font-size:13px; color:var(--muted)}
+    .small{font-size:12px}
+    .hidden{display:none!important}
+    .sticky-controls{position:sticky; top:0; z-index:100; background:linear-gradient(180deg, rgba(21,24,34,.98), rgba(21,24,34,.92)); border-radius:12px; padding:12px; box-shadow:0 8px 20px rgba(0,0,0,.35)}
+    .rv-wrap{background:var(--rv-bg); color:var(--rv-fg); border:1px solid #2a3146; border-radius:12px; padding:12px; max-height:360px; overflow:auto}
+    .rv{white-space:pre-wrap; line-height:1.6; font-size:var(--reader-size); font-family:var(--reader-font)}
+    .rv .past{color:var(--rv-muted)}
+    .rv .active{color:var(--active-fg); background:var(--active-bg); padding:1px 2px; border-radius:6px}
+    .rv .future{color:var(--rv-fg)}
+    .theme-white-black{ --active-fg:#fff; --active-bg:#000; }
+    .theme-black-yellow{ --active-fg:#000; --active-bg:#ffd84d; }
+    .theme-black-white{ --active-fg:#000; --active-bg:#fff; }
+    .theme-white-blue{ --active-fg:#fff; --active-bg:#1f6fff; }
+    .float-controls{position:fixed; left:0; right:0; bottom:0; display:none; gap:8px; padding:16px; border-radius:16px 16px 0 0; background:rgba(18,23,40,.98); border-top:1px solid #2a3146; box-shadow:0 -5px 20px rgba(0,0,0,.4); z-index:9999; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px));}
+    .float-controls button{padding:14px; font-size:18px; margin:0; height:50px;}
+    .fav{color:#ffd24d}
+    .form-group {margin-bottom:12px; width:100%;}
+    .form-group label {display:block; margin-bottom:6px;}
+    .tab-bar {display:flex; margin-bottom:16px; border-bottom:1px solid #2a3146;}
+    .tab {flex:1; text-align:center; padding:12px; cursor:pointer; color:var(--muted); font-weight:500;}
+    .tab.active {color:var(--primary); border-bottom:2px solid var(--primary);}
+    .tab-content {display:none;}
+    .tab-content.active {display:block;}
+    .voice-item {padding:12px; border-bottom:1px solid #2a3146; display:flex; align-items:center;}
+    .voice-item-name {flex:1;}
+    .voice-item-actions {display:flex; gap:8px;}
+    .voice-item-actions button {width:auto; padding:8px 12px; margin:0; height:40px;}
+    .import-section {margin-top:20px;}
+    #voicesList {max-height:300px; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+    #diag{white-space:pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; background:#0b0e16; border:1px solid #2a3146; border-radius:12px; padding:10px; max-height:240px; overflow:auto; color:#cfe3ff}
+    
+    /* Mobile optimizations */
+    @media (max-width: 600px){
+      .wrap {padding:6px;}
+      .card {padding:12px; margin-bottom:12px; border-radius:12px;}
+      .row {gap:8px;}
+      button {padding:12px; border-radius:8px;}
+      .sticky-controls {padding:10px; border-radius:10px;}
+      h2 {font-size:18px; margin:4px 0;}
+      h3 {font-size:16px; margin:4px 0;}
+      input[type="file"] {font-size:14px;}
+      select, input, textarea {font-size:16px;}
+    }
+    
+    /* Safe area for iOS */
+    @supports (padding-bottom: env(safe-area-inset-bottom)) {
+      body {
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">Leitor TTS — App</h2>
+      <span class="pill" id="voicesCount">Vozes: carregando…</span>
+    </div>
+    <div class="hr"></div>
+
+    <div class="tab-bar">
+      <div class="tab active" data-tab="reader">Leitor</div>
+      <div class="tab" data-tab="voices">Vozes</div>
+      <div class="tab" data-tab="settings">Configurações</div>
+    </div>
+
+    <!-- Tab Leitor -->
+    <div class="tab-content active" id="reader-tab">
+      <div class="form-group">
+        <label>Voz</label>
+        <select id="voiceSelect"></select>
+      </div>
+
+      <div class="row">
+        <div class="form-group">
+          <label>Velocidade</label>
+          <input id="rate" type="range" min="0.7" max="1.5" step="0.05" value="1">
+        </div>
+        <div class="form-group">
+          <label>Tom</label>
+          <input id="pitch" type="range" min="0.8" max="1.3" step="0.05" value="1">
+        </div>
+      </div>
+
+      <div class="hr"></div>
+      <div class="sticky-controls">
+        <div class="row">
+          <button id="btnRead" class="primary">▶ Ler</button>
+          <button id="btnPause">⏸ Pausar</button>
+          <button id="btnResume">⏯ Retomar</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnNext">⏭ Adiantar</button>
+          <button id="btnStop" class="danger">⏹ Parar</button>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+      <div class="form-group">
+        <input id="fileInput" type="file" accept=".txt,.md,.rtf,.pdf,.docx">
+      </div>
+      <textarea id="textInput" placeholder="Cole seu texto ou carregue .txt/.md/.rtf/.pdf/.docx"></textarea>
+      <div class="status" id="status">Pronto.</div>
+
+      <div class="hr"></div>
+      <h3>Acompanhamento visual</h3>
+      <div id="rvThemeRoot" class="rv-wrap theme-white-black">
+        <div id="readerView" class="rv"><span class="future">O destaque aparecerá aqui quando a leitura começar.</span></div>
+      </div>
+    </div>
+
+    <!-- Tab Vozes -->
+    <div class="tab-content" id="voices-tab">
+      <div class="form-group">
+        <label>Buscar</label>
+        <input id="voiceSearch" type="text" placeholder="ex.: Thalita, Multilingual, pt-BR, en-US">
+      </div>
+      
+      <div class="hr"></div>
+      <h3>Vozes Multilíngues</h3>
+      <p class="small">Todas as vozes multilíngues estão disponíveis automaticamente.</p>
+      <div id="multilingualVoicesList"></div>
+    </div>
+
+    <!-- Tab Configurações -->
+    <div class="tab-content" id="settings-tab">
+      <div class="form-group">
+        <label>Tamanho do bloco</label>
+        <input id="chunkLen" type="number" value="700" min="300" max="1200" step="50">
+      </div>
+      
+      <div class="form-group">
+        <label>Estilo de destaque</label>
+        <select id="hlTheme">
+          <option value="white-black">Letra branca / fundo preto</option>
+          <option value="black-yellow">Letra preta / fundo amarelo</option>
+          <option value="black-white">Letra preta / fundo branco</option>
+          <option value="white-blue">Letra branca / fundo azul</option>
+        </select>
+      </div>
+      
+      <div class="form-group">
+        <label>Fonte</label>
+        <select id="fontFamily">
+          <option value='system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,"Helvetica Neue",Arial'>Sistema</option>
+          <option value='Arial, "Helvetica Neue", Helvetica, sans-serif'>Arial</option>
+          <option value='Verdana, Geneva, sans-serif'>Verdana</option>
+          <option value='"Times New Roman", Times, serif'>Times New Roman</option>
+          <option value='Georgia, serif'>Georgia</option>
+          <option value='"Courier New", Courier, monospace'>Courier New</option>
+          <option value='"OpenDyslexic", "Atkinson Hyperlegible", "Arial", sans-serif'>OpenDyslexic (se instalada)</option>
+        </select>
+      </div>
+      
+      <div class="form-group">
+        <label>Tamanho da fonte</label>
+        <input id="fontSize" type="range" min="14" max="32" step="1" value="18">
+      </div>
+      
+      <div class="hr"></div>
+      <div class="row">
+        <label class="small"><input type="checkbox" id="fixDocx" checked> Corrigir pontuação (.docx)</label>
+        <label class="small"><input type="checkbox" id="liveImmediate" checked> Aplicar mudanças imediatamente</label>
+      </div>
+      
+      <div class="hr"></div>
+      <button id="btnClear">Limpar Texto</button>
+      <button id="btnDiag">Diagnóstico</button>
+      <div id="diag" class="hidden"></div>
+    </div>
+  </div>
+</div>
+
+<div id="floatCtrl" class="float-controls">
+  <div class="row">
+    <button id="fPause">⏸ Pausar</button>
+    <button id="fResume">⏯ Retomar</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="fNext">⏭ Adiantar</button>
+    <button id="fStop" class="danger">⏹ Parar</button>
+  </div>
+</div>
+
+<!-- pdf.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- mammoth.js for .docx -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<!-- Sistema de armazenamento de vozes -->
+<script src="voice-storage.js"></script>
+
+<script>
+const $ = s => document.querySelector(s);
+const status = msg => $("#status").textContent = msg;
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    
+    tab.classList.add('active');
+    const tabId = tab.getAttribute('data-tab');
+    $(`#${tabId}-tab`).classList.add('active');
+  });
+});
+
+// Theme & fonts
+const rvRoot = $("#rvThemeRoot");
+const rv = $("#readerView");
+$("#hlTheme").addEventListener('change', ()=> rvRoot.className='rv-wrap theme-'+$("#hlTheme").value);
+$("#fontFamily").addEventListener('change', ()=> rvRoot.style.setProperty('--reader-font', $("#fontFamily").value));
+$("#fontSize").addEventListener('input', ()=> rvRoot.style.setProperty('--reader-size', $("#fontSize").value+'px'));
+function esc(s){ return (s||'').replace(/[&<>\"']/g, m=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m])); }
+let currentChunkText='';
+function renderHighlight(pos){
+  const t=currentChunkText||''; const clamp=Math.max(0,Math.min(pos||0,t.length));
+  const isSep=c=>/[\s.,;:!?()\[\]"'«»]/.test(c||'');
+  let a=clamp,b=clamp; while(a>0 && !isSep(t[a-1])) a--; while(b<t.length && !isSep(t[b])) b++;
+  const past=t.slice(0,a), active=t.slice(a,b)||t.slice(clamp,clamp+1), future=t.slice(b);
+  rv.innerHTML=`<span class="past">${esc(past)}</span><span class="active">${esc(active)}</span><span class="future">${esc(future)}</span>`;
+  const activeEl=rv.querySelector('.active'); if(activeEl) activeEl.scrollIntoView({block:'nearest', inline:'nearest'});
+}
+
+// Helpers for DOCX punctuation fix
+function normalizeDocxPunctuation(text){
+  text = (text||'').replace(/\u00A0/g,' ');
+  text = text.replace(/\s+([!?;:…])/g, '$1');
+  text = text.replace(/\s+(?=\.)(?<!\d)\./g, '.');
+  text = text.replace(/\s+(?=,)(?<!\d),/g, ',');
+  text = text.replace(/([!?;:…])(?=\S)/g, '$1 ');
+  text = text.replace(/(?<!\d)(\.)(?=[^\s\d])/g, '$1 ');
+  text = text.replace(/(?<!\d)(,)(?=[^\s\d])/g, '$1 ');
+  text = text.replace(/[ \t]{2,}/g,' ');
+  text = text.replace(/\n{3,}/g, '\n\n');
+  return text.trim();
+}
+
+// File loader (.txt/.md/.rtf/.pdf/.docx)
+$("#fileInput").addEventListener('change', async (ev)=>{
+  const f=ev.target.files?.[0]; if(!f) return;
+  const name=(f.name||'').toLowerCase();
+  try{
+    if(f.type==='application/pdf' || name.endsWith('.pdf')){
+      status('🔎 Extraindo texto do PDF…'); const text=await extractTextFromPDF(f); $("#textInput").value=text||''; status('📄 Carregado (PDF): '+f.name);
+    } else if(name.endsWith('.docx')){
+      status('🔎 Extraindo texto do DOCX…');
+      const buf = await f.arrayBuffer();
+      const res = await mammoth.extractRawText({arrayBuffer: buf});
+      let text = (res && res.value) ? res.value : '';
+      if($("#fixDocx").checked){ text = normalizeDocxPunctuation(text); }
+      $("#textInput").value = text;
+      status('📄 Carregado (DOCX): '+f.name);
+    } else {
+      const r=new FileReader(); r.onload=()=>{ $("#textInput").value=String(r.result||''); status('📄 Carregado: '+f.name); };
+      r.onerror=()=> status('❌ Erro ao ler arquivo.'); r.readAsText(f,'utf-8');
+    }
+  } catch(e){
+    console.error(e); status('❌ Erro ao processar arquivo.');
+  }
+});
+$("#btnClear").addEventListener('click', ()=>{ $("#textInput").value=''; status('Pronto.'); });
+
+// pdf.js extraction
+async function ensurePdfWorker(){
+  if(!window.pdfjsLib) throw new Error('pdf.js não carregado.');
+  if(window._pdfWorkerReady) return;
+  const url="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const resp=await fetch(url); if(!resp.ok) throw new Error('Worker do pdf.js não baixou.');
+  const code=await resp.text(); const blobURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  pdfjsLib.GlobalWorkerOptions.workerSrc=blobURL; window._pdfWorkerReady=true;
+}
+async function extractTextFromPDF(file){
+  await ensurePdfWorker();
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  let full='';
+  for(let p=1;p<=pdf.numPages;p++){ const page=await pdf.getPage(p); const content=await page.getTextContent(); const s=content.items.map(it=>it.str).join(' '); full+=s+'\n\n'; }
+  return full.trim();
+}
+
+// Voices + Favorites
+let VOICES=[];
+let IMPORTED_VOICES = [];
+const Fav={ key:'tts_fav_voices', list(){ try{return JSON.parse(localStorage.getItem(this.key)||'[]')}catch{return[]} }, save(a){ localStorage.setItem(this.key, JSON.stringify(Array.from(new Set(a)))) }, toggle(n){ const a=this.list(); const i=a.indexOf(n); if(i>=0)a.splice(i,1); else a.push(n); this.save(a); renderVoices($("#voiceSearch").value); }, has(n){ return this.list().includes(n) } };
+
+// Inicialização do sistema de armazenamento de vozes
+let voiceStorage = new VoiceStorage();
+let voiceSynthesizer = new VoiceSynthesizer(voiceStorage);
+
+// Preenche a UI quando o IndexedDB terminar de carregar as vozes padrão
+voiceStorage.ready.then(()=>{
+  try{ populateVoices(); }catch(e){ console.warn('populateVoices inicial falhou', e); }
+  try{ renderImportedVoices(); }catch(e){ console.warn('renderImportedVoices inicial falhou', e); }
+});
+const ImportedVoices = {
+  async list() {
+    try {
+      return await voiceStorage.getAllVoices();
+    } catch {
+      return [];
+    }
+  },
+  async add(voice) {
+    try {
+      await voiceStorage.addVoice(voice);
+      renderImportedVoices();
+    } catch (error) {
+      console.error("Erro ao adicionar voz:", error);
+    }
+  },
+  async remove(id) {
+    try {
+      await voiceStorage.deleteVoice(id);
+      renderImportedVoices();
+    } catch (error) {
+      console.error("Erro ao remover voz:", error);
+    }
+  }
+};
+
+// Filters (broadened for mobile/desktop)
+function isMultilingualName(n){ return /Multilingual/i.test(n||''); }
+function baseMultilingualFilter(v){
+  const lang = (v.lang||'').toLowerCase();
+  return isMultilingualName(v.name) || lang.startsWith('pt') || lang.startsWith('pt-');
+}
+function isPrimaryPT(v){
+  const L=(v.lang||'').toLowerCase();
+  return L.startsWith('pt-br') || L.startsWith('pt-pt');
+}
+
+function updateStats(displayed){
+  const totalSystem=VOICES.length;
+  const shown=displayed.length;
+  const prim=displayed.filter(isPrimaryPT).length;
+  const sec=shown-prim;
+  $("#voicesCount").textContent=`Vozes: ${totalSystem} • Mostrando: ${shown}`;
+}
+
+function renderVoices(filter=''){
+  const sel=$("#voiceSelect"); sel.innerHTML='';
+  const q=(filter||'').toLowerCase();
+
+  let filtered=VOICES.filter(v=>{
+    const label=`${v.name} ${v.lang}`.toLowerCase();
+    return (!q || label.includes(q));
+  });
+
+  const ptVoices = filtered.filter(v => (v.lang || '').toLowerCase().startsWith('pt')).sort((a,b)=>a.name.localeCompare(b.name));
+  const otherVoices = filtered.filter(v => !(v.lang || '').toLowerCase().startsWith('pt')).sort((a,b)=>a.name.localeCompare(b.name));
+
+  function addGroup(label, arr){
+    if(!arr.length) return;
+    const og=document.createElement('optgroup'); og.label=label;
+    arr.forEach(v=>{
+      const o=document.createElement('option');
+      o.value=v.name; o.textContent=`${v.name} — ${v.lang}`;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
+
+  addGroup('Português (Brasil/Portugal)', ptVoices);
+  addGroup('Outras línguas', otherVoices);
+
+  if(!sel.value){
+    if(ptVoices.length) sel.value=ptVoices[0].name;
+    else if(otherVoices.length) sel.value=otherVoices[0].name;
+  }
+
+  $("#voicesCount").textContent=`Vozes: ${filtered.length}`;
+}
+
+async function renderImportedVoices() {
+  const multilingualList = $("#multilingualVoicesList");
+  multilingualList.innerHTML = '';
+  
+  const voices = await ImportedVoices.list();
+  if (voices.length === 0) {
+    multilingualList.innerHTML = '<p class="small">Carregando vozes multilíngues...</p>';
+    return;
+  }
+  
+  // Filtrar apenas vozes multilíngues
+  const multilingualVoices = voices.filter(voice => voice.type === 'multilingual');
+  
+  if (multilingualVoices.length === 0) {
+    multilingualList.innerHTML = '<p class="small">Carregando vozes multilíngues...</p>';
+    return;
+  }
+  
+  multilingualVoices.forEach(voice => {
+    const item = document.createElement('div');
+    item.className = 'voice-item';
+    item.innerHTML = `
+      <div class="voice-item-name">${voice.name} ${voice.lang ? `— ${voice.lang}` : ''}</div>
+      <div class="voice-item-actions">
+        <button class="use-btn" data-id="${voice.id}">Usar</button>
+        <button class="test-btn" data-id="${voice.id}">Testar</button>
+      </div>
+    `;
+    multilingualList.appendChild(item);
+  });
+  
+  // Add event listeners
+  document.querySelectorAll('.use-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      useImportedVoice(id);
+    });
+  });
+  
+  document.querySelectorAll('.test-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      testImportedVoice(id);
+    });
+  });
+}
+
+function testVoice(voiceName) {
+  const voice = VOICES.find(v => v.name === voiceName);
+  if (!voice) return;
+  
+  const u = new SpeechSynthesisUtterance("Teste de voz");
+  u.voice = voice;
+  u.lang = voice.lang || 'pt-BR';
+  u.rate = parseFloat($("#rate").value);
+  u.pitch = parseFloat($("#pitch").value);
+  speechSynthesis.speak(u);
+}
+
+// Função para testar vozes importadas/multilíngues
+async function testImportedVoice(id) {
+  try {
+    const voice = await voiceStorage.getVoice(id);
+    if (!voice) {
+      status('❌ Voz não encontrada.');
+      return;
+    }
+    
+    status(`⏳ Testando voz "${voice.name}"...`);
+    await voiceSynthesizer.loadVoice(voice);
+    await voiceSynthesizer.speak("Teste de voz multilíngue");
+    status(`✅ Teste de voz "${voice.name}" concluído.`);
+  } catch (error) {
+    console.error("Erro ao testar voz:", error);
+    status('❌ Erro ao testar voz.');
+  }
+}
+
+async function useImportedVoice(id) {
+  try {
+    const voice = await voiceStorage.getVoice(id);
+    if (!voice) {
+      // Se não encontrou a voz específica, tenta usar uma voz padrão
+      const defaultVoices = await voiceStorage.getAllVoices();
+      if (defaultVoices.length > 0) {
+        const defaultVoice = defaultVoices[0];
+        status(`⚠️ Voz específica não encontrada. Usando voz alternativa: ${defaultVoice.name}`);
+        await voiceSynthesizer.loadVoice(defaultVoice);
+        
+        // Configurar para usar esta voz na leitura
+        RS.usingImportedVoice = true;
+        RS.importedVoiceId = defaultVoice.id;
+        
+        // Atualizar interface
+        $("#voiceSelect").disabled = true;
+        $("#voiceSelect").title = `Usando voz importada: ${defaultVoice.name}`;
+        return;
+      } else {
+        status('❌ Voz não encontrada e nenhuma alternativa disponível.');
+        return;
+      }
+    }
+    
+    status(`⏳ Carregando voz "${voice.name}"...`);
+    await voiceSynthesizer.loadVoice(voice);
+    status(`✅ Voz "${voice.name}" carregada com sucesso!`);
+    
+    // Atualizar interface para mostrar voz ativa
+    $("#voiceSelect").disabled = true;
+    $("#voiceSelect").title = `Usando voz importada: ${voice.name}`;
+    
+    // Adicionar botão para voltar às vozes do sistema
+    const resetBtn = document.createElement('button');
+    resetBtn.id = 'btnResetVoice';
+    resetBtn.textContent = 'Voltar às vozes do sistema';
+    resetBtn.addEventListener('click', () => {
+      RS.usingImportedVoice = false;
+      RS.importedVoiceId = null;
+      $("#voiceSelect").disabled = false;
+      $("#voiceSelect").title = '';
+      status('Voltando para vozes do sistema');
+      resetBtn.remove();
+    });
+    $("#voiceSelect").parentNode.appendChild(resetBtn);
+    
+    // Configurar para usar esta voz na leitura
+    RS.usingImportedVoice = true;
+    RS.importedVoiceId = id;
+  } catch (error) {
+    console.error("Erro ao usar voz importada:", error);
+    status('❌ Erro ao carregar voz.');
+  }
+}
+
+async function populateVoices(){
+  try {
+    VOICES = await voiceStorage.getAllVoices();
+    renderVoices($("#voiceSearch").value);
+    if(!VOICES.length){
+      status('⚠️ Carregando vozes multilíngues...');
+    }
+  } catch (error) {
+    console.error('Erro ao carregar vozes multilíngues:', error);
+    status('❌ Erro ao carregar vozes. Tente recarregar a página.');
+  }
+}
+
+function voicesReady(maxMs=5000){
+  return new Promise(res=>{
+    let t0=Date.now();
+    (function tick(){
+      const arr=speechSynthesis.getVoices();
+      if(arr && arr.length){ VOICES=arr; populateVoices(); return res(); }
+      if(Date.now()-t0>maxMs){ populateVoices(); return res(); }
+      setTimeout(tick,150);
+    })();
+  });
+}
+
+async function primeVoices(){
+  populateVoices(); if(VOICES.length) return;
+  const dummy=new SpeechSynthesisUtterance(' ');
+  dummy.volume=0; dummy.rate=0.1;
+  return new Promise(resolve=>{
+    dummy.onend=()=>setTimeout(async()=>{ await voicesReady(3000); resolve(); }, 200);
+    try{ speechSynthesis.speak(dummy); }catch(e){ resolve(); }
+  });
+}
+
+// Bootstrap
+if('speechSynthesis' in window){
+  speechSynthesis.onvoiceschanged = populateVoices;
+  (async()=>{
+    await voicesReady(3000);
+    if(!VOICES.length) await primeVoices();
+  })();
+} else {
+  alert("Este navegador não suporta Speech Synthesis.");
+}
+
+// One-time bootstrap on first touch/click (iOS/Safari)
+let _boot = false;
+function bootstrapVoicesOnce(){
+  if(_boot) return; _boot = true;
+  (async ()=>{
+    await voicesReady(4000);
+    if(!VOICES.length) await primeVoices();
+  })();
+  document.removeEventListener('touchstart', bootstrapVoicesOnce, true);
+  document.removeEventListener('click', bootstrapVoicesOnce, true);
+}
+document.addEventListener('touchstart', bootstrapVoicesOnce, true);
+document.addEventListener('click', bootstrapVoicesOnce, true);
+
+// Buttons
+$("#voiceSearch").addEventListener('input', ()=>renderVoices($("#voiceSearch").value));
+$("#voiceSelect").addEventListener('change', ()=>{ liveChange('voice'); });
+
+// Reading engine
+const floatCtrl=$("#floatCtrl"); function showFloat(){ floatCtrl.style.display='flex'; } function hideFloat(){ floatCtrl.style.display='none'; }
+let RS={chunks:[],i:0,voice:null,rate:1,pitch:1,playing:false,stopping:false,paused:false,lastBoundary:0,cancelForSwitch:false,liveDebounce:null,utter:null,usingImportedVoice:false,importedVoiceId:null};
+
+function chunkText(t, max=700){
+  t=(t||'').replace(/\s+/g,' ').trim(); if(!t) return [];
+  const out=[], re=/(.+?[.!?]["»']?\s+)|(.+?[\n]|.+?$)/g; let buf='',m;
+  while((m=re.exec(t))!==null){ const s=(m[1]||m[2]||'').trim(); if(!s) continue;
+    if((buf+' '+s).trim().length>max){ if(buf) out.push(buf.trim()); buf=s; } else buf+=(buf?' ':'')+s; }
+  if(buf) out.push(buf.trim()); return out;
+}
+
+function envInfo(){
+  const ua = navigator.userAgent;
+  const hasSS = 'speechSynthesis' in window;
+  const voices = speechSynthesis.getVoices() || [];
+  const fired = !!speechSynthesis.onvoiceschanged;
+  const lines = [
+    `UA: ${ua}`,
+    `speechSynthesis: ${hasSS ? 'sim' : 'não'}`,
+    `onvoiceschanged handler set: ${fired}`,
+    `Voices agora: ${voices.length}`,
+    ...voices.map(v=>` - ${v.name} — ${v.lang} ${v.localService?'(local)':'(online?)'}`)
+  ];
+  $("#diag").classList.remove('hidden');
+  $("#diag").textContent = lines.join('\n');
+}
+$("#btnDiag").addEventListener('click', envInfo);
+
+// Start/Pause/Resume/Stop/Next (with stronger waiting for voices)
+async function startReading(){
+  const text=$("#textInput").value; if(!text.trim()){ status('Digite ou carregue um texto.'); return; }
+  await voicesReady(1500);
+  if(!VOICES.length) await primeVoices();
+  await new Promise(r=>setTimeout(r, 50));
+
+  RS.voice = VOICES.find(v=> v.name === $("#voiceSelect").value) || VOICES.find(v=> (v.lang||'').toLowerCase().startsWith('pt-br')) || VOICES[0];
+
+  // Verificar se é uma voz multilíngue
+  const isMultilingual = RS.voice?.type === 'multilingual';
+
+  RS.rate=parseFloat($("#rate").value); RS.pitch=parseFloat($("#pitch").value);
+  RS.chunks=chunkText(text, parseInt($("#chunkLen").value||700,10)); RS.i=0; RS.stopping=false; RS.playing=true; RS.paused=false; RS.cancelForSwitch=false;
+  
+  try{ 
+    if (!isMultilingual) {
+      speechSynthesis.cancel();
+    } else {
+      // Se for multilíngue, carregar a voz no VoiceSynthesizer
+      await voiceSynthesizer.loadVoice(RS.voice);
+    }
+  } catch(error) {
+    console.error('Erro ao preparar voz:', error);
+    status('❌ Erro ao carregar voz. Tente novamente.');
+    return;
+  }
+
+  const usingName = RS.voice?.name || '(padrão)';
+  const usingLang = RS.voice?.lang || 'pt-BR';
+  status(`🔊 Lendo ${RS.chunks.length} blocos — ${usingName} (${usingLang})`);
+  showFloat(); speakNext();
+}
+
+async function speakNext(){
+  if(RS.stopping || RS.i>=RS.chunks.length){
+    RS.playing=false; RS.paused=false; hideFloat(); status('✅ Fim da leitura.'); return;
+  }
+  const c=RS.chunks[RS.i];
+  
+  // Verificar se é uma voz multilíngue
+  const isMultilingual = RS.voice?.type === 'multilingual';
+  
+  if (isMultilingual) {
+    try {
+      currentChunkText=c; RS.lastBoundary=0; renderHighlight(0);
+      await voiceSynthesizer.speak(c);
+      if(!RS.paused && !RS.stopping && !RS.cancelForSwitch) {
+        RS.i++;
+        speakNext();
+      }
+    } catch(error) {
+      console.error('Erro ao reproduzir voz multilíngue:', error);
+      RS.i++;
+      speakNext();
+    }
+  } else {
+    const u=new SpeechSynthesisUtterance(c);
+    u.voice=RS.voice || null;
+    u.lang = (RS.voice && RS.voice.lang) ? RS.voice.lang : 'pt-BR';
+    u.rate=RS.rate; u.pitch=RS.pitch;
+    u.onstart=()=>{ currentChunkText=c; RS.lastBoundary=0; renderHighlight(0); };
+    u.onboundary=e=>{ if(typeof e.charIndex==='number'){ RS.lastBoundary=e.charIndex; renderHighlight(e.charIndex); } };
+    u.onend=()=>{ if(RS.stopping || RS.cancelForSwitch) return; if(!RS.paused){ RS.i++; speakNext(); } };
+    u.onerror=()=>{ RS.i++; speakNext(); };
+    RS.utter=u; speechSynthesis.speak(u);
+  }
+}
+
+function pause(){ if(speechSynthesis.speaking && !speechSynthesis.paused){ RS.paused=true; try{ speechSynthesis.pause(); }catch{} status('⏸ Pausado.'); } }
+function resume(){ RS.paused=false; try{ speechSynthesis.resume(); }catch{} status('⏯ Retomando…'); }
+function stop(){ RS.stopping=true; RS.playing=false; RS.paused=false; RS.chunks=[]; RS.i=0; try{ speechSynthesis.cancel(); }catch{} hideFloat(); status('⏹ Parado.'); }
+function next(){ if(!RS.playing) return; try{ speechSynthesis.cancel(); }catch{} RS.paused=false; RS.i++; speakNext(); status('⏭ Adiantado para o próximo bloco.'); }
+
+$("#btnRead").addEventListener('click', startReading);
+$("#btnPause").addEventListener('click', pause);
+$("#btnResume").addEventListener('click', resume);
+$("#btnStop").addEventListener('click', stop);
+$("#btnNext").addEventListener('click', next);
+$("#fPause").addEventListener('click', pause);
+$("#fResume").addEventListener('click', resume);
+$("#fStop").addEventListener('click', stop);
+$("#fNext").addEventListener('click', next);
+
+// LIVE change logic
+function refreshSettingsFromUI(){
+  RS.voice = VOICES.find(v=> v.name === $("#voiceSelect").value) || RS.voice;
+  RS.rate = parseFloat($("#rate").value);
+  RS.pitch = parseFloat($("#pitch").value);
+}
+function speakRemainder(){
+  const c = currentChunkText||'';
+  const idx = RS.lastBoundary||0;
+  let rest = c.slice(idx);
+  if(rest.replace(/\s+/g,'').length<3){
+    RS.cancelForSwitch=false;
+    RS.i++; speakNext();
+    return;
+  }
+  const u=new SpeechSynthesisUtterance(rest);
+  u.voice=RS.voice || null; 
+  u.lang=(RS.voice && RS.voice.lang) ? RS.voice.lang : 'pt-BR';
+  u.rate=RS.rate; u.pitch=RS.pitch;
+  u.onstart=()=>{ currentChunkText=rest; RS.lastBoundary=0; renderHighlight(0); };
+  u.onboundary=e=>{ if(typeof e.charIndex==='number'){ RS.lastBoundary=e.charIndex; renderHighlight(e.charIndex); } };
+  u.onend=()=>{ RS.cancelForSwitch=false; if(!RS.paused && !RS.stopping){ RS.i++; speakNext(); } };
+  u.onerror=()=>{ RS.cancelForSwitch=false; RS.i++; speakNext(); };
+  RS.utter=u; speechSynthesis.speak(u);
+}
+function liveChange(source){
+  if(!RS.playing) { refreshSettingsFromUI(); return; }
+  refreshSettingsFromUI();
+  if(!$("#liveImmediate").checked){ status('⚙️ Mudança aplicada no próximo bloco.'); return; }
+  try{ RS.cancelForSwitch=true; speechSynthesis.cancel(); }catch{ RS.cancelForSwitch=false; }
+  setTimeout(()=>{ if(RS.cancelForSwitch){ speakRemainder(); } }, 0);
+}
+
+// Debounce sliders to avoid too many cancels
+let debounceTimer=null;
+function debounceLive(){
+  if(debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer=setTimeout(()=> liveChange('debounced'), 220);
+}
+$("#rate").addEventListener('input', debounceLive);
+$("#pitch").addEventListener('input', debounceLive);
+
+// Register service worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js')
+      .then(registration => {
+        console.log('Service Worker registrado com sucesso:', registration.scope);
+      })
+      .catch(error => {
+        console.log('Falha ao registrar Service Worker:', error);
+      });
+  });
+}
+</script>
+</body>
+</html>
